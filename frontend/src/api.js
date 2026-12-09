@@ -13,7 +13,11 @@ export async function submitPatient({ name, age, symptoms }) {
   if (!res.ok) throw new Error("Failed to submit patient");
   return res.json();
 }
-
+export async function fetchPatientById(id) {
+  const res = await fetch(`${API_BASE}/patients/${id}`);
+  if (!res.ok) throw new Error("Failed to fetch patient status");
+  return res.json();
+}
 export async function fetchPatients() {
   const res = await fetch(`${API_BASE}/patients`);
   if (!res.ok) throw new Error("Failed to fetch patients");

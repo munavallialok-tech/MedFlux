@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { submitPatient } from '../api'
+import { submitPatient, fetchPatientById } from '../api'
 
 const analysisSteps = [
   'Analyzing symptoms...',
@@ -74,6 +74,25 @@ function PatientPage() {
     }
   }
 
+  // Once we have our own tracking ID, keep checking for updates to OUR
+  // OWN record only -- never the full patient list, so we only ever see
+  // our own name/symptoms/status, nobody else's.
+  useEffect(() => {
+    if (phase !== 'result' || !saved?.id) return
+
+    const interval = setInterval(async () => {
+      try {
+        const fresh = await fetchPatientById(saved.id)
+        setSaved(fresh)
+      } catch (err) {
+        console.error(err)
+        // A failed poll shouldn't disrupt what the patient already sees
+      }
+    }, 4000)
+
+    return () => clearInterval(interval)
+  }, [phase, saved?.id])
+
   if (phase === 'analyzing') {
     return <AnalyzingScreen />
   }
@@ -97,22 +116,59 @@ function PatientPage() {
 
   if (phase === 'result' && saved) {
     const trackingId = saved.id
+    const isTriaged = saved.status === 'approved' || saved.status === 'completed'
+
+    const colorClasses = {
+      red: 'bg-red-50 dark:bg-red-950/40 border-red-300 dark:border-red-900 text-red-700 dark:text-red-300',
+      yellow: 'bg-yellow-50 dark:bg-yellow-950/30 border-yellow-300 dark:border-yellow-900 text-yellow-700 dark:text-yellow-300',
+      green: 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300',
+    }
 
     return (
       <div className="min-h-screen bg-gradient-to-b from-cyan-50 to-white dark:from-slate-900 dark:to-slate-950 flex items-start sm:items-center justify-center p-4 pt-10 sm:pt-4">
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-8 w-full max-w-lg border border-cyan-100 dark:border-slate-700 animate-fade-in">
-          <h1 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mb-1">Submitted</h1>
-          <p className="text-slate-500 dark:text-slate-400 mb-6">Our medical staff have received your case and are reviewing it now.</p>
+          <h1 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mb-1">
+            {saved.status === 'completed' ? 'Treatment Complete' : 'Submitted'}
+          </h1>
+          <p className="text-slate-500 dark:text-slate-400 mb-6">
+            {saved.status === 'completed'
+              ? 'Your case has been marked complete by the attending doctor.'
+              : 'Our medical staff have received your case and are reviewing it now.'}
+          </p>
 
           <div className="bg-slate-50 dark:bg-slate-900 rounded-lg p-4 mb-4 border border-slate-200 dark:border-slate-700">
             <p className="text-sm text-slate-500 dark:text-slate-400">Tracking ID</p>
             <p className="text-xl font-mono font-bold text-slate-800 dark:text-slate-100">{trackingId}</p>
           </div>
 
-          <div className="rounded-lg p-4 mb-4 border bg-cyan-50 dark:bg-cyan-950/30 border-cyan-200 dark:border-cyan-900 text-cyan-700 dark:text-cyan-300">
-            <p className="font-semibold">Under review by staff</p>
-            <p className="text-sm mt-1">A priority will be assigned once a staff member reviews your case.</p>
-          </div>
+          {!isTriaged && (
+            <div className="rounded-lg p-4 mb-4 border bg-cyan-50 dark:bg-cyan-950/30 border-cyan-200 dark:border-cyan-900 text-cyan-700 dark:text-cyan-300">
+              <p className="font-semibold">Under review by staff</p>
+              <p className="text-sm mt-1">This page updates automatically — keep it open and we'll show your priority and assigned doctor here once a staff member reviews your case.</p>
+            </div>
+          )}
+
+          {isTriaged && (
+            <div className={`rounded-lg p-4 mb-4 border ${colorClasses[saved.color] || ''}`}>
+              <div className="flex justify-between items-center mb-2">
+                <div>
+                  <p className="text-sm">Priority Level</p>
+                  <p className="text-xl font-bold">{saved.label}</p>
+                </div>
+                {saved.status === 'approved' && (
+                  <div className="text-right">
+                    <p className="text-sm">Est. Wait</p>
+                    <p className="text-xl font-bold">{saved.estWait}</p>
+                  </div>
+                )}
+              </div>
+              {saved.assignedDoctor && (
+                <p className="text-sm mt-2 pt-2 border-t border-current/20">
+                  Assigned to <strong>{saved.assignedDoctor}</strong>
+                </p>
+              )}
+            </div>
+          )}
 
           <p className="text-sm text-slate-400 dark:text-slate-500 mt-6 text-center">
             Please proceed to the casualty desk and mention your tracking ID.
